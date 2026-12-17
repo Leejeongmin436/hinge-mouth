@@ -365,7 +365,7 @@ function setEmo(e){if(!E[e])return;emo=e;load(tgt,E[e]);stage.setAttribute("aria
 
 /* ---------- emotion dots: click shows that face and an example line to type ---------- */
 // each example trips the keyword rules for its own emotion, so typing it lands on the same face
-const EX={neutral:["기본","지금 감정이 어때?"],angry:["화남","아 진짜 짜증나 꺼져"],happy:["기쁨","오늘 최고야 너무 행복해"],
+const EX={neutral:["기본","지금 기분이 어때?"],angry:["화남","아 진짜 짜증나 꺼져"],happy:["기쁨","오늘 최고야 너무 행복해"],
   shy:["부끄러움","사실 너 좋아해 부끄러워"],sad:["슬픔","너무 슬퍼 보고 싶어 ㅠㅠ"],surprised:["놀람","헐 대박 진짜 깜짝이야"]};
 const emos=$("emos");
 // dots: faces with teeth first (ivory, yellow, red), then without (orange, pink), then blue; the same order
