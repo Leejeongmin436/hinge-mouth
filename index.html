@@ -566,18 +566,23 @@ function speak(s,rate){
   const x=VOX[emo]||VOX.neutral,vo=x.g==="m"?mVoice:fVoice;
   u.onstart=()=>{synthOn=true;synthT0=performance.now();voiceGo()};u.onend=u.onerror=()=>{synthOn=false};u.lang="ko-KR";if(vo)u.voice=vo;u.rate=cl(rate*x.r,.5,2);u.pitch=cl(x.p,0,2);u.volume=x.v;speechSynthesis.speak(u);
 }
-/* Typecast voice: only when the page comes from the local server (start.bat).
+/* Typecast voice: from the local server (start.bat), or the pre-recorded lines on the web copy (see tts below).
    All words of a sentence are fetched in order right after Enter, so each lid-open plays at once. */
 const LOCAL=/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 let tcOK=true,clips=[],want=-1,player=null,batch=0,lastRate=1;
 // Typecast voice: the local server makes it (its key stays there). On the web copy (GitHub Pages, no server) the lines
-// it can say are recorded in voice/<sha1(emotion|text)>.mp3 (made by build-web.py through the local server); anything
-// else gets a 404 and falls back to the browser's own voice, like a server without a key
+// it says by itself are recorded in voice/<sha1(emotion|text)>.mp3 (made by build-web.py through the local server);
+// anything else goes to the voice relay (VOICE_API, a Netlify Function holding the key, see voice-relay/), and if that
+// fails too (daily limit, offline) the browser's own voice speaks, like a server without a key
+const VOICE_API="https://hinge-mouth-voice.netlify.app/tts";
 async function tts(text,e){
-  if(LOCAL)return fetch("/tts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,emotion:e})});
-  if(!crypto.subtle)return new Response(null,{status:404});
-  const h=[...new Uint8Array(await crypto.subtle.digest("SHA-1",new TextEncoder().encode(e+"|"+text)))].map(b=>b.toString(16).padStart(2,"0")).join("");
-  return fetch("voice/"+h+".mp3")}
+  const ask=url=>fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,emotion:e})});
+  if(LOCAL)return ask("/tts");
+  if(crypto.subtle){
+    const h=[...new Uint8Array(await crypto.subtle.digest("SHA-1",new TextEncoder().encode(e+"|"+text)))].map(b=>b.toString(16).padStart(2,"0")).join(""),
+      r=await fetch("voice/"+h+".mp3").catch(()=>null);
+    if(r&&r.ok)return r}
+  return ask(VOICE_API).catch(()=>new Response(null,{status:502}))}
 function play(a,rate){
   if("speechSynthesis" in window)speechSynthesis.cancel();
   if(player)player.pause();
