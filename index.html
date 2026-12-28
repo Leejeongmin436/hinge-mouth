@@ -27,6 +27,9 @@ html.fing,html.fing *{cursor:none!important}
 .finger.inmouth{color:var(--teeth,#fff)}  /* over the dark inside of an open mouth the ink vanished: teeth white there */
 .finger.on{opacity:1}
 .finger svg{display:block;width:100%;height:100%}
+/* the word beside the finger while it hushes the mouth (moved and faded in pose()) */
+.shh{position:fixed;left:0;top:0;pointer-events:none;z-index:99;opacity:0;color:var(--ink);transform-origin:0 50%;
+  font:700 clamp(30px,3.2vw,46px)/1 "NanumSquareRound",system-ui,sans-serif;transition:color .25s}
 /* skip the guide lines: a quiet text button bottom-right, only while they run */
 .skip{position:fixed;right:calc(24px + env(safe-area-inset-right,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));
   border:0;background:none;padding:8px;color:var(--ink);opacity:.55;cursor:pointer;line-height:0;z-index:5;  /* above a wide-open mouth */
@@ -131,6 +134,7 @@ html.quick .stage{transition-duration:.5s}
 @media(prefers-reduced-motion:reduce){.intro h1{animation:none}.bar,.emos{transition:none}}
 </style>
 
+<div class="shh" id="shh" aria-hidden="true">쉿</div>
 <div class="finger" id="finger" aria-hidden="true"><svg viewBox="0 0 60 80"><path d="M19 31 C19 24 19.8 17.2 19.8 11.2 a6.2 6.2 0 0 1 12.4 0 C32.2 17.2 33 24 33 31 L50 35 Q56 37 56 43 V60 Q56 76 40 76 H31 Q23 76 17 70 L5 57 a5 5 0 0 1 7 -7 L19 56 Z" fill="currentColor"/></svg></div>
 <div class="stage" id="stage" role="img" aria-label="힌지 각도에 따라 열리는 입">
   <svg id="svg" viewBox="-70 -350 1140 1095" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -852,10 +856,9 @@ const startTip=ms=>setTimeout(()=>{if(introOn)showTip("시작하려면 /노트�
 // plays or after, sends it from where it is straight to the top-left corner. No video (file missing, playback
 // refused): the text title shows instead and the card starts straight away.
 // LOGO_BOX: the letters in the settled frame (left, top, right, bottom, fractions of the frame).
-// LOGO_SET: s, the letters have settled. LOGO_STILL: s, the stretches that hold the plain "HINGE MOUTH"; LOGO_NEXT: s, the
-// frame (nearly the same picture) where it starts turning into the final letters, past the second open lid.
+// LOGO_SET: s, the letters have settled.
 const logo=$("logo"),logoIn=$("logoIn"),logoV=$("logoV"),LOGO_RATE=.85,LOGO_BOX=[303/1920,370/1080,1547/1920,811/1080],
-  LOGO_SET=9.27,LOGO_STILL=[[1.2,1.9],[2.9,3.7]],LOGO_NEXT=5.13;
+  LOGO_SET=9.27;
 let logoOn=false,logoAt=null,revealT=0;
 function reveal(tipIn=2600){document.documentElement.classList.remove("logo-on");pk=pkFrom=0;pkT0=performance.now()+5000;kick();startTip(tipIn)}
 const revealIn=(ms,tipIn)=>{clearTimeout(revealT);revealT=setTimeout(reveal,ms,tipIn)};  // once the logo is clear of the mouth's place
@@ -895,28 +898,23 @@ const logoT=document.createElement("div");logoT.className="logo-t";logoT.setAttr
 for(const c of ["logo-h","logo-m"]){const d=document.createElement("div");d.className=c;logoT.append(d);
   for(const k of Object.keys(E)){const i=new Image();i.src="logo/"+k+".png";i.alt="";i.dataset.e=k;d.append(i)}}
 function logoFace(e){for(const i of logoT.querySelectorAll("img"))i.classList.toggle("on",i.dataset.e===e)}
-// video and picture make the same flight, MOUTH on MOUTH (x 3-477, lowest edge 187 in the 480x190 picture), the picture
-// unseen until the video has settled into the same letters (logoSwap). Cut short, the video plays on, faster, as it
-// flies and, if need be, in the corner: fading one frame into another showed two sets of letters on top of each other
+// the picture makes the flight, starting with its MOUTH on the video's (x 3-477, lowest edge 187 in the 480x190 picture).
+// Cut short, the finished logo takes the video's place at once and only moves: the animation does not play on (asked for)
 function logoToCorner(ms){logoCorner=true;logoFace(emo);logoT.style.opacity=0;intro.append(logoT);
   const[l,,r,b]=LOGO_BOX,v=logoIn.getBoundingClientRect(),e=logoT.getBoundingClientRect(),sc=(r-l)*v.width/(e.width*474/480);
   logoFly(e.left+e.width*3/480,e.top+e.height*187/190,e.width*474/480,ms);
   logoT.animate([{transform:`translate(${v.left+l*v.width-e.width*sc*3/480-e.left}px,${v.top+b*v.height-e.height*sc*187/190-e.top}px) scale(${sc})`},{transform:"none"}],
     {duration:ms,easing:"cubic-bezier(.37,0,.63,1)"});
-  const t0=performance.now(),from=logoV.currentTime;let ready=false;
-  Promise.all([...logoT.querySelectorAll(".on")].map(i=>i.decode())).then(()=>{ready=true},()=>{});  // no picture: the video stays
-  if(logoV.currentTime<LOGO_SET){logoV.playbackRate=LOGO_FAST;logoV.play().catch(()=>{logoV.currentTime=99})}
-  (function wait(){const t=logoV.currentTime;
-    if(t>=LOGO_SET&&ready)return logoSwap(ms-(performance.now()-t0));
-    // skip to where these letters start to change (a slow frame can carry the video past a whole still stretch: skip then too)
-    if(!logoV.seeking&&t<LOGO_NEXT-.03&&LOGO_STILL.some(s=>t>=s[0]&&(t<s[1]-.03||from<s[0])))logoV.currentTime=LOGO_NEXT;
-    requestAnimationFrame(wait)})()}
-// the picture covers the same letters of the video in one frame (no fade: the logo never thins out), the video goes a
-// moment later, and then HINGE grows from the video's size to the picture's
-const LOGO_FAST=3,LOGO_COVER=60;
-function logoSwap(left){logoV.pause();logoT.style.opacity=1;setTimeout(()=>logo.remove(),LOGO_COVER);
+  const set=logoV.currentTime>=LOGO_SET;logoV.pause();
+  Promise.all([...logoT.querySelectorAll(".on")].map(i=>i.decode())).then(()=>logoSwap(ms,set),()=>{logoV.currentTime=99})}  // no picture: the video stays
+// the picture replaces the video in one frame (no fade: two sets of letters would show on top of each other). Settled
+// letters are the same in both, so there the video goes a moment later and HINGE grows from its size to the picture's
+const LOGO_COVER=60;
+function logoSwap(ms,set){logoT.style.opacity=1;
+  if(!set)return logo.remove();
+  setTimeout(()=>logo.remove(),LOGO_COVER);
   logoT.querySelector(".logo-h").animate([{transform:"translateX(.74%) scale(.742)"},{transform:"none"}],
-    {duration:reduce?0:Math.max(300,left-LOGO_COVER),delay:reduce?0:LOGO_COVER,easing:"cubic-bezier(.37,0,.63,1)",fill:"backwards"})}
+    {duration:reduce?0:Math.max(300,ms-LOGO_COVER),delay:reduce?0:LOGO_COVER,easing:"cubic-bezier(.37,0,.63,1)",fill:"backwards"})}
 addEventListener("resize",()=>{if(!logoOn&&logoAt&&!logoCorner)logoPlace(0)});
 pkT0=Infinity;document.documentElement.classList.add("logo-on","has-logo");logoOn=true;
 fetch("logo.mp4").then(r=>{if(!r.ok)throw 0;return r.blob()}).then(bl=>{
@@ -995,15 +993,19 @@ stage.addEventListener("pointercancel",()=>drag=null);
 // follows the pointer (tip = hotspot), tilted a little; over the mouth (after the start card) it glides upright onto
 // the lips at 5x and the mouth eases shut (hushE), and lets go again when the pointer leaves
 if(matchMedia("(hover:hover) and (pointer:fine)").matches){
-  const fin=$("finger");document.documentElement.classList.add("fing");
+  const fin=$("finger"),shh=$("shh");document.documentElement.classList.add("fing");
   let near=false,mid=false,hushTo=0,hushRaf=0,px=0,py=0,nearE=0,midE=0,t0=0;
   // the pose is drawn by hand each frame, the fingertip always on the pointer (it goes wherever the visitor moves it):
   // near the mouth it only grows (nearE); right at the middle of the mouth it also stands upright and hushes, the
   // mouth shutting and the bubble stepping aside (midE). Each is one eased value, so every change is one smooth move.
   const lipsEl=()=>svg.querySelector(":scope>path");  // the mouth as drawn on screen
+  // the lips are a thick stroke, which the box leaves out
+  const lipBottom=()=>{const p=svg.querySelector(":scope>path[stroke-width]");return p.getBoundingClientRect().bottom+p.getAttribute("stroke-width")/2*svg.getScreenCTM().a};
   const FS=2.6;  // finger scale near the lips
   const pose=()=>{const k=reduce?(near?1:0):inOut(nearE),m=reduce?(mid?1:0):inOut(midE),s=1+(FS-1)*k,r=-12*(1-m);
-    fin.style.transform=`translate(${(px-9.5).toFixed(1)}px,${(py-2).toFixed(1)}px) rotate(${r.toFixed(2)}deg) scale(${s.toFixed(3)})`};
+    fin.style.transform=`translate(${(px-9.5).toFixed(1)}px,${(py-2).toFixed(1)}px) rotate(${r.toFixed(2)}deg) scale(${s.toFixed(3)})`;
+    const ty=m?Math.max(py+38,lipBottom()+6):0;  // under the lips: on them the word was hard to read
+    shh.style.opacity=m.toFixed(3);shh.style.transform=`translate(${(px+44).toFixed(1)}px,${ty.toFixed(1)}px) scale(${(.8+.2*m).toFixed(3)})`};
   const GLIDE=900;
   const hush=t=>{hushE+=(hushTo-hushE)*.06;if(Math.abs(hushTo-hushE)<.002)hushE=hushTo;kick();
     const d=t0?(t-t0)/GLIDE:0;t0=t;nearE=cl(nearE+(near?d:-d),0,1);midE=cl(midE+(mid?d:-d),0,1);pose();
