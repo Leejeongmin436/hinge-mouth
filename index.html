@@ -100,6 +100,7 @@ input[type=text]{caret-color:var(--ink)}
   font-weight:700;font-size:clamp(17px,1.9vw,24px);line-height:1.35;text-align:center;white-space:pre;pointer-events:none;opacity:0}
 .tip::after{content:"";position:absolute;left:50%;bottom:-10px;margin-left:-11px;border:11px solid transparent;border-bottom:0;border-top-color:#fff}
 .tip .tt{display:block}
+.tip[data-step]::before{content:attr(data-step);position:absolute;left:0;right:0;bottom:calc(100% + .5em);font-size:.72em;color:var(--ink);opacity:.7}  /* which guide step */
 .tip .tt span{display:inline-block}  /* typed letters rise a hair as they fade in (transform needs inline-block) */
 .tip .snd{width:1.75em;height:1.5em;vertical-align:-.42em;margin-right:.2em}
 /* the start card: title on top, how to play + start button at the bottom, the mouth in between */
@@ -125,6 +126,7 @@ input[type=text]{caret-color:var(--ink)}
 html.has-logo .intro h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);animation:none}
 html.logo-on .stage,html.logo-on .tip{opacity:0}
 .stage{transition:opacity 1.4s var(--ease-soft)}
+html.quick .stage{transition-duration:.5s}
 .stage svg{pointer-events:none}  /* the paths are redrawn all the time: one gone between press and release lost the click */
 @media(prefers-reduced-motion:reduce){.intro h1{animation:none}.bar,.emos{transition:none}}
 </style>
@@ -378,7 +380,7 @@ for(const k of DOTS){
   const li=document.createElement("li");li.dataset.e=k;
   const b=document.createElement("button");b.type="button";b.title=b.ariaLabel=EX[k][0];
   b.style.setProperty("--bg",E[k].field);b.style.setProperty("--lip",E[k].lip);b.setAttribute("aria-pressed",k===emo);
-  b.addEventListener("click",()=>{showBar();demo++;useRun++;if(useHome!==null)useHush();useHome=null;emos.classList.remove("show");
+  b.addEventListener("click",()=>{showBar();skipShow(false);useRun++;if(useHome!==null)useHush();useHome=null;emos.classList.remove("show");
     batch++;queue=[];qi=0;line.replaceChildren();document.documentElement.style.setProperty("--q","0%");
     say.value="";say.placeholder=EX[k][1];
     armed=false;ang=70;setEmo(k);say.focus();
@@ -388,26 +390,12 @@ for(const k of DOTS){
   });
   li.append(b);emos.append(li);
 }
-// tour step 3: show each face in turn (DEMO_HOLD ms each), then return to the face it had; any input stops it.
-// Each face mouths one beat of the guide line, silently (the voice was taken out: the bubble already says it).
-const DEMO_HOLD=2800,DEMO_WORDS=["오른쪽","색을","누르면","표정이랑","말투가","바뀌어"];let demo=0;
-function demoEmos(done){
-  const run=++demo,home=emo,order=DOTS;  // all six faces, one word each, top to bottom
-  if(reduce)return done();
-  emos.classList.add("show");
-  let i=0;const step=()=>{if(run!==demo)return;
-    if(i<order.length){const k=i++,word=DEMO_WORDS[k];setEmo(order[k]);
-      // the mouth opens on the beat and closes after (no sound)
-      if(word)setTimeout(()=>{if(run!==demo)return;ang=75;kick();
-        setTimeout(()=>{if(run===demo){ang=8;kick()}},1150)},350);
-      setTimeout(step,DEMO_HOLD)}
-    else{setEmo(home);if(lidOn&&introA!==null){ang=cl(introA,0,120);kick()}  // the jaw goes back to where the lid is
-      setTimeout(()=>{emos.classList.remove("show");if(run===demo)done()},DEMO_HOLD)}};
-  setTimeout(step,900)}
 // tour step 1, while nothing is typed: after a pause the bubble shows when the mouth can be used, one situation per
 // face (the face changes with it), then hands back to the first guide line; it repeats while the visitor stays idle.
 // Typing, a dot click or a submit stops it and brings the face back.
-const STEP1="하고 싶은 말을 써 봐/\n내가 대신 말해 줄게",USE_WAIT=6000,
+const STEP1="하고 싶은 말을 써 봐/\n내가 대신 말해 줄게",TIP_EMO="오른쪽 색을 누르면 /\n표정이랑 말투가 바뀌어",
+  TIP_LID="🔊 소리를 켜고/\n노트북을 덮었다 열어 봐",TIP_DRAG="🔊 소리를 켜고/\n입을 끌어 닫았다 열어 봐",TIP_MORE="계속 여닫으면 /이어서 말해",
+  STEP_NO={[TIP_EMO]:1,[STEP1]:2,[TIP_LID]:3,[TIP_DRAG]:3,[TIP_MORE]:3},USE_WAIT=6000,
   // faces with teeth stay together, then the ones without, and the colours stay neighbours (sad blue ->
   // surprised orange were complements and the change looked off): ivory hello -> yellow -> red (teeth) ->
   // orange -> pink (no teeth) -> blue -> ivory
@@ -503,18 +491,25 @@ function useSay(t,e,run,done){
     if(a){play(a,USE_RATE);let go=false;const d=()=>{if(go)return;go=true;mouth((isFinite(a.duration)&&a.duration?a.duration:n*.22)*1000/USE_RATE,a)};
       a.readyState>=1?d():(a.addEventListener("loadedmetadata",d,{once:true}),setTimeout(d,1200))}
     else{speak(t,USE_RATE);mouth(n*240)}})}
-// the typing bar fades in with the first "하고 싶은 말을 써 봐" (or as soon as a colour dot is used), not at start
-// it comes in like the title: slowly rises 10px out of a blur (2.4 s, same ease)
-function showBar(){if(!bar.classList.contains("hide"))return;bar.inert=false;bar.classList.remove("hide");say.focus();
-  bar.classList.add("call");setTimeout(()=>bar.classList.remove("call"),3400);
+// the typing bar rises 10px out of a blur; glowBar makes it glow when its line comes
+function showBar(){if(!bar.classList.contains("hide"))return;bar.inert=false;bar.classList.remove("hide");
   if(!reduce)bar.animate([{opacity:0,transform:"translateX(-50%) translateY(10px)",filter:"blur(6px)"},
-    {opacity:1,transform:"translateX(-50%) translateY(0)",filter:"blur(0px)"}],{duration:2400,easing:"cubic-bezier(.37,0,.63,1)"})}
+    {opacity:1,transform:"translateX(-50%) translateY(0)",filter:"blur(0px)"}],{duration:700,easing:"cubic-bezier(.37,0,.63,1)"})}
+function glowBar(){bar.classList.add("call");setTimeout(()=>bar.classList.remove("call"),3400)}
+// guide steps 1 and 2, after the use lines or a skip: bar and dots are both there and usable; the piece each line is
+// about stands out (the dots grow, then the bar glows). Later passes only repeat "하고 싶은 말을 써 봐"
+let taught=false;
+function teach(){showEmos();showBar();if(taught)return retypeTip(STEP1);
+  taught=true;skipShow(true);emos.classList.add("show");const run=useRun;
+  afterTip(TIP_EMO,()=>setTimeout(()=>{if(run!==useRun||tour!==1||emoTip)return;
+    emos.classList.remove("show");afterTip(STEP1,()=>setTimeout(()=>{if(run===useRun)skipShow(false)},4000));retypeTip(STEP1);say.focus();glowBar()},2200));
+  retypeTip(TIP_EMO)}
 function showEmos(){if(!emos.classList.contains("hide"))return;emos.inert=false;emos.classList.remove("hide")}
 // right after start it runs at once (wait 0) and ends on the first guide line; later, after an idle pause
 function useCycle(wait=USE_WAIT){
-  const run=++useRun;if(reduce){showBar();return retypeTip(STEP1)}
+  const run=++useRun;if(reduce){showBar();showEmos();return retypeTip(STEP1)}
   const idle=()=>run===useRun&&tour===1&&!say.value&&!emoTip&&!document.hidden;  // never talks in a hidden tab
-  setTimeout(function go(){if(!idle())return showBar();useHome=emo;useA0=ang;skipShow(!greeted);  // skip: first pass (the intro) only
+  setTimeout(function go(){if(!idle())return showBar();useHome=emo;useA0=ang;showEmos();skipShow(!greeted);  // skip: first pass (the intro) only
     const seq=greeted?USES:[HELLO,...USES];greeted=true;
     for(const[e,t]of seq)useClip(useText(t),e);  // fetch every clip up front so each line speaks on time
     let i=0;const step=()=>{if(!idle())return;
@@ -523,26 +518,24 @@ function useCycle(wait=USE_WAIT){
         // it starts talking once the face has finished changing (at 85% the lip sync already shook a mouth still
         // changing shape, which read as off), and the next face starts moving 0.2 s after the voice ends
         setTimeout(()=>{if(idle())useSay(useText(t),e,run,()=>setTimeout(step,200))},same?500:MORPH+100)}
-      // the typing bar comes in only after "하고 싶은 말을 써 봐" has finished typing, so the two never animate at once
-      else{act();skipShow(false);setEmo(useHome);useHome=null;afterTip(STEP1,()=>setTimeout(showBar,250));retypeTip(STEP1);
+      else{act();skipShow(false);setEmo(useHome);useHome=null;const rest=USE_WAIT*(taught?2:4);teach();
         // the jaw glides back to where it was (setting it at once made the spring lunge: a visible cut)
         const from=ang,to=useA0,g0=performance.now(),g=now=>{if(run!==useRun)return;const k=cl((now-g0)/1600,0,1);
           act();ang=from+(to-from)*soft(k);kick();if(k<1)requestAnimationFrame(g)};requestAnimationFrame(g);
-        setTimeout(go,USE_WAIT*2)}};
+        setTimeout(go,rest)}};
     step()},wait)}
-// skip: the guide lines (and the hello) stop where they are and it goes straight to "하고 싶은 말을 써 봐", then the bar
+// skip: ends the whole guide at once, wherever it is; the dots and the typing bar are there and the bar glows
 const skipBtn=$("skip"),skipShow=v=>{skipBtn.classList.toggle("hide",!v);skipBtn.inert=!v};
-// (the bar still waits until "...내가 대신 말해 줄게" has finished typing, as on the normal path)
-skipBtn.addEventListener("click",()=>{greeted=true;const had=useHome!==null,will=tour===1&&!emoTip;
-  if(will)afterTip(STEP1,()=>setTimeout(showBar,250));useStop();skipShow(false);talkK=0;kick();
-  if(!had&&will)retypeTip(STEP1);if(!will)showBar()});
-function useStop(){useRun++;skipShow(false);if(useHome!==null){useHush();setEmo(useHome);useHome=null;if(tour===1&&!emoTip)retypeTip(STEP1)}}
+skipBtn.addEventListener("click",()=>{greeted=taught=true;useRun++;skipShow(false);
+  if(useHome!==null){useHush();setEmo(useHome);useHome=null}talkK=0;kick();
+  emos.classList.remove("show");showBar();glowBar();endTour()});
+function useStop(){useRun++;skipShow(false);emos.classList.remove("show");if(curTip===TIP_EMO&&tour===1)retypeTip(STEP1);if(useHome!==null){useHush();setEmo(useHome);useHome=null;if(tour===1&&!emoTip)retypeTip(STEP1)}}
 say.addEventListener("input",useStop);
 // a hidden tab (another tab in front, window minimised) stays quiet: the guide stops where it is and starts over
 // when the page is seen again (it used to keep looping its lines unseen)
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden){const first=!skipBtn.classList.contains("hide");  // cut off mid-intro: replay it whole, hello and skip
-    if(useHome!==null)useStop();else useRun++;if(first)greeted=false}
+    if(useHome!==null)useStop();else useRun++;if(first)greeted=taught=false}
   else if(!introOn&&tour===1&&!say.value&&!emoTip)useCycle()});
 const WHEN={neutral:"덤덤할 때",angry:"화날 때",happy:"기쁠 때",shy:"부끄러울 때",sad:"슬플 때",surprised:"놀랐을 때"};
 let emoTip=false;
@@ -660,18 +653,16 @@ function setAng(a){
   else if(armed&&ang>35&&introOn){armed=false;start()}
   else if(armed&&ang>35){armed=false;const dt=performance.now()-closedAt;next(cl(1.7-dt/500,.6,1.8));
     // first word spoken: if more are left, say that each open brings the next one; the dots come after the last
-    if(tour===2&&queue.length&&qi<queue.length){tour=2.5;retypeTip("계속 여닫으면 /이어서 말해")}
-    // after the end-of-line face has played out: the bubble explains the dots while the mouth walks through
-    // every face (colour, mouth, dot ring) one by one and comes back to its own
+    if(tour===2&&queue.length&&qi<queue.length){tour=2.5;retypeTip(TIP_MORE)}
+    // after the end-of-line face has played out: one last line, then the guide goes
     else if((tour===2||tour===2.5)&&queue.length&&qi>=queue.length){tour=3;
-      setTimeout(()=>{if(tour!==3)return;showEmos();retypeTip("오른쪽 색을 누르면 /표정이랑 말투가 바뀌어",170);
-        demoEmos(()=>{if(tour!==3)return;tour=4;retypeTip("입을 두 번 누르면 /처음부터 다시 말해");setTimeout(()=>{if(tour===4)endTour()},5000)})},
+      setTimeout(()=>{if(tour!==3)return;tour=4;retypeTip("입을 두 번 누르면 /처음부터 다시 말해");setTimeout(()=>{if(tour===4)endTour()},5000)},
         reduce?0:R_WAIT+R_IN+R_HOLD+R_OUT)}}
   kick();
 }
 
 /* ---------- guide: on every page load the mouth explains itself, one step at a time ---------- */
-// 1 write a line → 2 close and open the lid (or drag / Space) → 3 the emotion dots → gone
+// 1 the emotion dots → 2 write a line (both: teach) → 3 close and open the lid (or drag / Space) → gone
 const tip=$("tip");let tour=1,tipOn=false;
 const EASE="cubic-bezier(.65,0,.35,1)",OUT=EASE,IN=EASE;  // one ease-in-out curve everywhere (same as CSS --ease)
 const TIP_IN=[{opacity:0,transform:"translate(-50%,calc(-100% - 8px)) scale(.95)",filter:"blur(4px)"},
@@ -706,6 +697,7 @@ function typeIn(n,breaths,gap,t0,run,make,lead=0){
 let tipDone=null;const afterTip=(s,cb)=>{tipDone={s,cb}};
 function showTip(s,dur=520,gap=85){  // gap: ms between typed letters
   curTip=s;placeTip();const run=++typing;
+  if(STEP_NO[s])tip.dataset.step=`사용법 ${STEP_NO[s]}/3`;else delete tip.dataset.step;
   const breaths=new Set();s.split("/").reduce((n,p)=>(breaths.add(n),n+[...p].length),0);s=s.replaceAll("/","");
   const nu=document.createElement("span");nu.className="tt";putText(nu,s);
   if(reduce){tip.replaceChildren(nu);tip.style.opacity=1;tipOn=true;return}
@@ -839,34 +831,36 @@ function shiftView(to,ms=1600){
   const f=t=>{const k=cl((t-t0)/ms,0,1);set(from+(to-from)*inOut(k));if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)}
 function start(){
   if(logoOn){logoDone(true);return}  // the logo is still playing: the first press only sends it to the corner and shows the mouth
-  if(logoAt&&document.documentElement.classList.contains("logo-on")){if(!logoCorner){logoToCorner(2800);revealIn(1500)}return}  // the mouth is not in yet
-  if(!introOn)return;introOn=false;alone=true;act();shiftView(VB_PLAY);
+  if(logoAt&&document.documentElement.classList.contains("logo-on")){if(!logoCorner)quick();return}  // the mouth is not in yet
+  if(!introOn)return;introOn=false;alone=true;act();shiftView(VB_PLAY,800);
   // the logo stays: it glides into the top-left corner while the mouth says hello (see logoPlace); the text title goes
   const parts=[...intro.querySelectorAll(logoAt?"header":"header,.logo")];
   if(reduce)parts.forEach(el=>el.remove());
   else{parts.forEach((el,i)=>el.animate([{opacity:1,transform:"none",filter:"blur(0px)"},{opacity:0,transform:"translateY(-8px)",filter:"blur(4px)"}],
       {duration:420,delay:i*25,easing:IN,fill:"forwards"}));setTimeout(()=>parts.forEach(el=>el.remove()),600)}
-  if(logoAt&&!logoCorner)logoToCorner(reduce?0:2800);
-  // the typing bar waits for "하고 싶은 말을 써 봐" (showBar), the colour dots for "오른쪽 색을 누르면" (showEmos):
-  // each piece of the UI comes in with the line that says what it does
+  if(logoAt&&!logoCorner)logoToCorner(reduce?0:LOGO_MS);
+  // the colour dots come in with the hello (useCycle), the typing bar with the guide steps (teach)
   if(!lidOn)openTo(100);
   // first the faces show when the mouth can be used (each line said aloud), then "하고 싶은 말을 써 봐"
-  setTimeout(()=>useCycle(1400),reduce?0:380);  // after the view has slid up (shiftView 1.6 s)
+  setTimeout(()=>useCycle(500),reduce?0:100);
 }
 // the start card speaks too: a bubble says how to begin; a tap on the face also starts (shown once the mouth is in)
-const startTip=ms=>setTimeout(()=>{if(introOn)showTip(lidOn?"시작하려면 /노트북을 덮었다 열어 봐":"시작하려면 /아무 데나 눌러 봐",900)},reduce?0:ms);
+const startTip=ms=>setTimeout(()=>{if(introOn)showTip("시작하려면 /노트북을 덮었다 열어 봐",900)},reduce?0:ms);
 /* ---------- opening logo: the After Effects title (logo.mp4) ---------- */
 // It fades in at the centre and plays while the mouth is hidden. When it ends it glides up to where the title sits
 // and the mouth fades in under it; then the start card goes on as before. A start input (click, key, the lid), while it
 // plays or after, sends it from where it is straight to the top-left corner. No video (file missing, playback
 // refused): the text title shows instead and the card starts straight away.
 // LOGO_BOX: the letters in the settled frame (left, top, right, bottom, fractions of the frame).
-// LOGO_SET: s, the letters have settled. LOGO_STILL: s, the stretches that all hold the same plain "HINGE MOUTH".
+// LOGO_SET: s, the letters have settled. LOGO_STILL: s, the stretches that hold the plain "HINGE MOUTH"; LOGO_NEXT: s, the
+// frame (nearly the same picture) where it starts turning into the final letters, past the second open lid.
 const logo=$("logo"),logoIn=$("logoIn"),logoV=$("logoV"),LOGO_RATE=.85,LOGO_BOX=[303/1920,370/1080,1547/1920,811/1080],
-  LOGO_SET=9.27,LOGO_STILL=[[1.2,1.9],[2.9,3.7]];
+  LOGO_SET=9.27,LOGO_STILL=[[1.2,1.9],[2.9,3.7]],LOGO_NEXT=5.13;
 let logoOn=false,logoAt=null,revealT=0;
-function reveal(){document.documentElement.classList.remove("logo-on");pk=pkFrom=0;pkT0=performance.now()+5000;kick();startTip(2600)}
-const revealIn=ms=>{clearTimeout(revealT);revealT=setTimeout(reveal,ms)};  // once the logo is clear of the mouth's place
+function reveal(tipIn=2600){document.documentElement.classList.remove("logo-on");pk=pkFrom=0;pkT0=performance.now()+5000;kick();startTip(tipIn)}
+const revealIn=(ms,tipIn)=>{clearTimeout(revealT);revealT=setTimeout(reveal,ms,tipIn)};  // once the logo is clear of the mouth's place
+// a click: the logo is in the corner after LOGO_MS and the mouth and its bubble follow at once
+const LOGO_MS=400,quick=()=>{document.documentElement.classList.add("quick");svg.getAnimations().forEach(a=>a.finish());logoToCorner(LOGO_MS);revealIn(250,500)};
 // the video's ivory ground is cut out (#logoKey): its blue channel (the ivory's own, read from the frame's corner)
 // becomes clear, every other colour stays, so the white teeth show white (a "darken" blend hid them: white lost to
 // the ivory page and only their outlines were left)
@@ -891,8 +885,8 @@ function logoDone(fast){
   logoOn=false;logoAt=LOGO_BOX;
   if(reduce){logoV.currentTime=99;logoPlace(0);reveal();return}
   if(!fast){logoPlace(2800);revealIn(1200);return}  // slow and soft (asked for)
-  logo.animate([{opacity:getComputedStyle(logo).opacity},{opacity:1}],{duration:500,easing:EASE,fill:"forwards"});  // pressed before it faded in
-  logoToCorner(2800);revealIn(1500)}
+  logo.animate([{opacity:getComputedStyle(logo).opacity},{opacity:1}],{duration:200,easing:EASE,fill:"forwards"});  // pressed before it faded in
+  quick()}
 // the corner logo: once the mouth starts talking the logo becomes a small picture in the top-left corner, one per face
 // (logo/<face>.png: the After Effects emotion comps' own end frames, "HINGE MOUTH 최종 기쁨" etc., ground cut out, HINGE
 // drawn 1.35x bigger so it still reads that small, the O from lettering/make_open_o.py). The picture of the face
@@ -903,24 +897,26 @@ for(const c of ["logo-h","logo-m"]){const d=document.createElement("div");d.clas
 function logoFace(e){for(const i of logoT.querySelectorAll("img"))i.classList.toggle("on",i.dataset.e===e)}
 // video and picture make the same flight, MOUTH on MOUTH (x 3-477, lowest edge 187 in the 480x190 picture), the picture
 // unseen until the video has settled into the same letters (logoSwap). Cut short, the video plays on, faster, as it
-// flies: fading one frame into another showed two sets of letters on top of each other
+// flies and, if need be, in the corner: fading one frame into another showed two sets of letters on top of each other
 function logoToCorner(ms){logoCorner=true;logoFace(emo);logoT.style.opacity=0;intro.append(logoT);
   const[l,,r,b]=LOGO_BOX,v=logoIn.getBoundingClientRect(),e=logoT.getBoundingClientRect(),sc=(r-l)*v.width/(e.width*474/480);
   logoFly(e.left+e.width*3/480,e.top+e.height*187/190,e.width*474/480,ms);
   logoT.animate([{transform:`translate(${v.left+l*v.width-e.width*sc*3/480-e.left}px,${v.top+b*v.height-e.height*sc*187/190-e.top}px) scale(${sc})`},{transform:"none"}],
     {duration:ms,easing:"cubic-bezier(.37,0,.63,1)"});
-  const t0=performance.now(),last=LOGO_STILL[1][1],t=logoV.currentTime,next=LOGO_STILL.find(s=>t<s[1]);
-  if(t<LOGO_SET){logoV.playbackRate=Math.max(LOGO_RATE,(next?Math.max(0,next[0]-t)+LOGO_SET-last:LOGO_SET-t)/(ms*.75/1000));
-    logoV.play().catch(()=>{logoV.currentTime=99})}
+  const t0=performance.now(),from=logoV.currentTime;let ready=false;
+  Promise.all([...logoT.querySelectorAll(".on")].map(i=>i.decode())).then(()=>{ready=true},()=>{});  // no picture: the video stays
+  if(logoV.currentTime<LOGO_SET){logoV.playbackRate=LOGO_FAST;logoV.play().catch(()=>{logoV.currentTime=99})}
   (function wait(){const t=logoV.currentTime;
-    if(t>=LOGO_SET&&[...logoT.querySelectorAll(".on")].every(i=>i.naturalWidth))return logoSwap(ms-(performance.now()-t0));  // no picture (yet): the video stays
-    if(!logoV.seeking&&LOGO_STILL.some(s=>t>=s[0]&&t<s[1]-.03))logoV.currentTime=last;  // same picture: skip to the last one
+    if(t>=LOGO_SET&&ready)return logoSwap(ms-(performance.now()-t0));
+    // skip to where these letters start to change (a slow frame can carry the video past a whole still stretch: skip then too)
+    if(!logoV.seeking&&t<LOGO_NEXT-.03&&LOGO_STILL.some(s=>t>=s[0]&&(t<s[1]-.03||from<s[0])))logoV.currentTime=LOGO_NEXT;
     requestAnimationFrame(wait)})()}
-// the picture fades in over the same letters of the video, then its HINGE grows from the video's size to its own
-function logoSwap(left){logoV.pause();logoT.style.opacity=1;
+// the picture covers the same letters of the video in one frame (no fade: the logo never thins out), the video goes a
+// moment later, and then HINGE grows from the video's size to the picture's
+const LOGO_FAST=3,LOGO_COVER=60;
+function logoSwap(left){logoV.pause();logoT.style.opacity=1;setTimeout(()=>logo.remove(),LOGO_COVER);
   logoT.querySelector(".logo-h").animate([{transform:"translateX(.74%) scale(.742)"},{transform:"none"}],
-    {duration:reduce?0:Math.max(700,left-200),delay:reduce?0:200,easing:"cubic-bezier(.37,0,.63,1)",fill:"backwards"});
-  logoT.animate([{opacity:0},{opacity:1}],{duration:reduce?0:200}).finished.then(()=>logo.remove())}
+    {duration:reduce?0:Math.max(300,left-LOGO_COVER),delay:reduce?0:LOGO_COVER,easing:"cubic-bezier(.37,0,.63,1)",fill:"backwards"})}
 addEventListener("resize",()=>{if(!logoOn&&logoAt&&!logoCorner)logoPlace(0)});
 pkT0=Infinity;document.documentElement.classList.add("logo-on","has-logo");logoOn=true;
 fetch("logo.mp4").then(r=>{if(!r.ok)throw 0;return r.blob()}).then(bl=>{
@@ -968,7 +964,7 @@ function ask(t){
 }
 
 /* ---------- input ---------- */
-bar.addEventListener("submit",e=>{demo++;emos.classList.remove("show");
+bar.addEventListener("submit",e=>{emos.classList.remove("show");
   e.preventDefault();const t=say.value.trim();if(!t)return;useRun++;useHome=null;
   last=t;qi=0;document.documentElement.style.setProperty("--q","0%");
   setEmo(rules(t));ask(t);say.blur();
@@ -977,7 +973,8 @@ bar.addEventListener("submit",e=>{demo++;emos.classList.remove("show");
   line.replaceChildren(...queue.flatMap((w,i)=>{const s=document.createElement("span");s.textContent=w;return i?[" ",s]:[s]}));
   prefetch(queue,emo);
   if(ang>35){armed=false;next()}
-  if(tour===1&&queue.length){tour=2;retypeTip(lidOn?"🔊 소리를 켜고/\n노트북을 덮었다 열어 봐":"🔊 소리를 켜고/\n입을 끌어 닫았다 열어 봐")}
+  skipShow(false);
+  if(tour===1&&queue.length){tour=2;retypeTip(lidOn?TIP_LID:TIP_DRAG)}
   if(queue.length){$("enter").classList.add("gone");say.placeholder="·  ·  ·";replayBtn.classList.remove("hide");replayBtn.inert=false}
 });
 let drag=null;
