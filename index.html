@@ -862,8 +862,9 @@ const logo=$("logo"),logoIn=$("logoIn"),logoV=$("logoV"),LOGO_RATE=.85,LOGO_BOX=
 let logoOn=false,logoAt=null,revealT=0;
 function reveal(tipIn=2600){document.documentElement.classList.remove("logo-on");pk=pkFrom=0;pkT0=performance.now()+5000;kick();startTip(tipIn)}
 const revealIn=(ms,tipIn)=>{clearTimeout(revealT);revealT=setTimeout(reveal,ms,tipIn)};  // once the logo is clear of the mouth's place
-// a click: the logo is in the corner after LOGO_MS and the mouth and its bubble follow at once
-const LOGO_MS=400,quick=()=>{document.documentElement.classList.add("quick");svg.getAnimations().forEach(a=>a.finish());logoToCorner(LOGO_MS);revealIn(250,500)};
+// a click: the logo glides to the corner in LOGO_MS (400 felt abrupt, 2800 too slow): a soft start and a long, slow
+// arrival (LOGO_EASE); the mouth comes in once the logo has left its place
+const LOGO_MS=1400,LOGO_EASE="cubic-bezier(.45,0,.3,1)",quick=()=>{document.documentElement.classList.add("quick");svg.getAnimations().forEach(a=>a.finish());logoToCorner(LOGO_MS);revealIn(750,500)};
 // the video's ivory ground is cut out (#logoKey): its blue channel (the ivory's own, read from the frame's corner)
 // becomes clear, every other colour stays, so the white teeth show white (a "darken" blend hid them: white lost to
 // the ivory page and only their outlines were left)
@@ -874,10 +875,10 @@ function logoKey(){
   $("logoA").setAttribute("tableValues",tv.join(" "))}
 var logoCorner=false;  // var: draw() reads it, and may run before this line
 // scale and move the video so MOUTH is w px wide with its left edge at x and its lowest edge at y, from where it is now
-function logoFly(x,y,w,ms){const[l,,r,b]=LOGO_BOX,now=getComputedStyle(logoIn).transform;logoIn.getAnimations().forEach(a=>a.cancel());
+function logoFly(x,y,w,ms,ease="cubic-bezier(.37,0,.63,1)"){const[l,,r,b]=LOGO_BOX,now=getComputedStyle(logoIn).transform;logoIn.getAnimations().forEach(a=>a.cancel());
   const v=logoIn.getBoundingClientRect(),sc=w/((r-l)*v.width);
   logoIn.animate([{transform:now},{transform:`translate(${x-v.left-v.width*(.5+(l-.5)*sc)}px,${y-v.top-v.height*(.5+(b-.5)*sc)}px) scale(${sc})`}],
-    {duration:ms,easing:"cubic-bezier(.37,0,.63,1)",fill:"forwards"})}  // the soft sine ease the faces melt on
+    {duration:ms,easing:ease,fill:"forwards"})}  // the soft sine ease the faces melt on
 // the title's place: at most 352 px (48% of the width, 16% of the height), centred at the top
 function logoPlace(ms){const[l,t,r,b]=LOGO_BOX,lw=(r-l)*logoIn.offsetWidth,lh=(b-t)*logoIn.offsetHeight,
     sc=Math.min(Math.min(352,innerWidth*.48)/lw,innerHeight*.16/lh);
@@ -902,9 +903,9 @@ function logoFace(e){for(const i of logoT.querySelectorAll("img"))i.classList.to
 // Cut short, the finished logo takes the video's place at once and only moves: the animation does not play on (asked for)
 function logoToCorner(ms){logoCorner=true;logoFace(emo);logoT.style.opacity=0;intro.append(logoT);
   const[l,,r,b]=LOGO_BOX,v=logoIn.getBoundingClientRect(),e=logoT.getBoundingClientRect(),sc=(r-l)*v.width/(e.width*474/480);
-  logoFly(e.left+e.width*3/480,e.top+e.height*187/190,e.width*474/480,ms);
+  logoFly(e.left+e.width*3/480,e.top+e.height*187/190,e.width*474/480,ms,LOGO_EASE);
   logoT.animate([{transform:`translate(${v.left+l*v.width-e.width*sc*3/480-e.left}px,${v.top+b*v.height-e.height*sc*187/190-e.top}px) scale(${sc})`},{transform:"none"}],
-    {duration:ms,easing:"cubic-bezier(.37,0,.63,1)"});
+    {duration:ms,easing:LOGO_EASE});
   const set=logoV.currentTime>=LOGO_SET;logoV.pause();
   Promise.all([...logoT.querySelectorAll(".on")].map(i=>i.decode())).then(()=>logoSwap(ms,set),()=>{logoV.currentTime=99})}  // no picture: the video stays
 // the picture replaces the video in one frame (no fade: two sets of letters would show on top of each other). Settled
@@ -914,7 +915,7 @@ function logoSwap(ms,set){logoT.style.opacity=1;
   if(!set)return logo.remove();
   setTimeout(()=>logo.remove(),LOGO_COVER);
   logoT.querySelector(".logo-h").animate([{transform:"translateX(.74%) scale(.742)"},{transform:"none"}],
-    {duration:reduce?0:Math.max(300,ms-LOGO_COVER),delay:reduce?0:LOGO_COVER,easing:"cubic-bezier(.37,0,.63,1)",fill:"backwards"})}
+    {duration:reduce?0:Math.max(300,ms-LOGO_COVER),delay:reduce?0:LOGO_COVER,easing:LOGO_EASE,fill:"backwards"})}
 addEventListener("resize",()=>{if(!logoOn&&logoAt&&!logoCorner)logoPlace(0)});
 pkT0=Infinity;document.documentElement.classList.add("logo-on","has-logo");logoOn=true;
 fetch("logo.mp4").then(r=>{if(!r.ok)throw 0;return r.blob()}).then(bl=>{
