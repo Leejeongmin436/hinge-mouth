@@ -112,17 +112,20 @@ input[type=text]{caret-color:var(--ink)}
 .emos{transition:opacity .7s var(--ease) .2s,transform .9s var(--ease-soft)}
 .hide{opacity:0;pointer-events:none}
 /* opening logo (logo.mp4, the After Effects title): plays at the centre over a hidden mouth, then glides up to the
-   title's place. Its ivory ground is cut out (#logoKey, see logoKey), so only the logo shows over the mouth */
+   title's place (a click sends it straight to the top-left corner instead). Its ivory ground is cut out (#logoKey, see logoKey), so only the logo shows over the mouth */
 .logo-t{position:absolute;left:24px;top:22px;width:min(150px,22vw);aspect-ratio:480/190;transform-origin:0 0}  /* corner logo (logoToCorner) */
+.logo-t div{position:absolute;inset:0}  /* HINGE and MOUTH apart: HINGE grows on its own (logoSwap) */
+.logo-h{clip-path:inset(0 0 62.1% 0);transform-origin:49.9% 32.6%}
+.logo-m{clip-path:inset(37.9% 0 0 0)}
 .logo-t img{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.2s cubic-bezier(.37,0,.63,1)}
 .logo-t img.on{opacity:1}
 .logo{position:absolute;inset:0;display:grid;place-items:center;opacity:0}
 .logo-in{position:relative}
 .logo video{width:min(60vw,106.67vh);height:auto;display:block;filter:url(#logoKey);clip-path:inset(3px)}  /* the encoded frame edge is a slightly different ivory: trim it */
-.logo canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;filter:url(#logoKey)}  /* the frame it leaves, fading out */
 html.has-logo .intro h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);animation:none}
 html.logo-on .stage,html.logo-on .tip{opacity:0}
 .stage{transition:opacity 1.4s var(--ease-soft)}
+.stage svg{pointer-events:none}  /* the paths are redrawn all the time: one gone between press and release lost the click */
 @media(prefers-reduced-motion:reduce){.intro h1{animation:none}.bar,.emos{transition:none}}
 </style>
 
@@ -141,7 +144,7 @@ html.logo-on .stage,html.logo-on .tip{opacity:0}
   <header class="intro-top">
     <h1 id="ttl" style="--d:.8s">힌지 마우스</h1>
   </header>
-  <div class="logo" id="logo"><div class="logo-in" id="logoIn"><video id="logoV" muted playsinline preload="auto" aria-hidden="true"></video><canvas id="logoC" aria-hidden="true"></canvas></div></div>
+  <div class="logo" id="logo"><div class="logo-in" id="logoIn"><video id="logoV" muted playsinline preload="auto" aria-hidden="true"></video></div></div>
   <svg width="0" height="0" aria-hidden="true" style="position:absolute"><filter id="logoKey" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feColorMatrix type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 1 0 0"/><feComponentTransfer><feFuncA id="logoA" type="table" tableValues="1 1"/></feComponentTransfer></filter></svg>
 </section>
 <p class="tip" id="tip" role="status" aria-live="polite"></p>
@@ -835,14 +838,15 @@ function shiftView(to,ms=1600){
   if(reduce)return set(to);
   const f=t=>{const k=cl((t-t0)/ms,0,1);set(from+(to-from)*inOut(k));if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)}
 function start(){
-  if(logoOn){logoDone(true);return}  // the logo is still playing: the first press only moves it up and shows the mouth
+  if(logoOn){logoDone(true);return}  // the logo is still playing: the first press only sends it to the corner and shows the mouth
+  if(logoAt&&document.documentElement.classList.contains("logo-on")){if(!logoCorner){logoToCorner(2800);revealIn(1500)}return}  // the mouth is not in yet
   if(!introOn)return;introOn=false;alone=true;act();shiftView(VB_PLAY);
   // the logo stays: it glides into the top-left corner while the mouth says hello (see logoPlace); the text title goes
   const parts=[...intro.querySelectorAll(logoAt?"header":"header,.logo")];
   if(reduce)parts.forEach(el=>el.remove());
   else{parts.forEach((el,i)=>el.animate([{opacity:1,transform:"none",filter:"blur(0px)"},{opacity:0,transform:"translateY(-8px)",filter:"blur(4px)"}],
       {duration:420,delay:i*25,easing:IN,fill:"forwards"}));setTimeout(()=>parts.forEach(el=>el.remove()),600)}
-  if(logoAt)logoToCorner(reduce?0:2800);
+  if(logoAt&&!logoCorner)logoToCorner(reduce?0:2800);
   // the typing bar waits for "하고 싶은 말을 써 봐" (showBar), the colour dots for "오른쪽 색을 누르면" (showEmos):
   // each piece of the UI comes in with the line that says what it does
   if(!lidOn)openTo(100);
@@ -853,13 +857,16 @@ function start(){
 const startTip=ms=>setTimeout(()=>{if(introOn)showTip(lidOn?"시작하려면 /노트북을 덮었다 열어 봐":"시작하려면 /아무 데나 눌러 봐",900)},reduce?0:ms);
 /* ---------- opening logo: the After Effects title (logo.mp4) ---------- */
 // It fades in at the centre and plays while the mouth is hidden. When it ends it glides up to where the title sits
-// and the mouth fades in under it; then the start card goes on as before. A start input while it plays (click, key,
-// the lid) only does that move at once, from the logo's last frame. No video (file missing, playback refused): the
-// text title shows instead and the card starts straight away.
-const logo=$("logo"),logoIn=$("logoIn"),logoV=$("logoV"),logoC=$("logoC"),LOGO_RATE=.85,
-  LOGO_O=99;  // s: the frame the logo keeps once it moves up: its last one, the smiling O (clamped to the end below)
-let logoOn=false,logoAt=null;
+// and the mouth fades in under it; then the start card goes on as before. A start input (click, key, the lid), while it
+// plays or after, sends it from where it is straight to the top-left corner. No video (file missing, playback
+// refused): the text title shows instead and the card starts straight away.
+// LOGO_BOX: the letters in the settled frame (left, top, right, bottom, fractions of the frame).
+// LOGO_SET: s, the letters have settled. LOGO_STILL: s, the stretches that all hold the same plain "HINGE MOUTH".
+const logo=$("logo"),logoIn=$("logoIn"),logoV=$("logoV"),LOGO_RATE=.85,LOGO_BOX=[303/1920,370/1080,1547/1920,811/1080],
+  LOGO_SET=9.27,LOGO_STILL=[[1.2,1.9],[2.9,3.7]];
+let logoOn=false,logoAt=null,revealT=0;
 function reveal(){document.documentElement.classList.remove("logo-on");pk=pkFrom=0;pkT0=performance.now()+5000;kick();startTip(2600)}
+const revealIn=ms=>{clearTimeout(revealT);revealT=setTimeout(reveal,ms)};  // once the logo is clear of the mouth's place
 // the video's ivory ground is cut out (#logoKey): its blue channel (the ivory's own, read from the frame's corner)
 // becomes clear, every other colour stays, so the white teeth show white (a "darken" blend hid them: white lost to
 // the ivory page and only their outlines were left)
@@ -868,58 +875,53 @@ function logoKey(){
   const px=[...x.getImageData(1,1,1,1).data].slice(0,3);
   const bg=px[2]/255,N=128,tv=[];for(let i=0;i<=N;i++){const d=Math.abs(i/N-bg);tv.push(cl((d-.045)/.04,0,1).toFixed(3))}
   $("logoA").setAttribute("tableValues",tv.join(" "))}
-function logoBox(){  // the logo's dark pixels in the frame showing now, as fractions of the frame
-  const c=document.createElement("canvas"),w=c.width=192,h=c.height=108,x=c.getContext("2d",{willReadFrequently:true});
-  x.drawImage(logoV,0,0,w,h);const d=x.getImageData(0,0,w,h).data;let a=w,b=h,r=-1,q=-1;
-  for(let j=0;j<h;j++)for(let i=0;i<w;i++){const k=(j*w+i)*4;if(d[k]+d[k+1]+d[k+2]<450){if(i<a)a=i;if(i>r)r=i;if(j<b)b=j;if(j>q)q=j}}
-  return r>a&&q>b?[a/w,b/h,(r+1)/w,(q+1)/h]:[.2,.3,.8,.75]}
-// scale and move the video so the logo is at most 352 px (48% of the width, 16% of the height) and sits centred at
-// the top, where the text title was. Each move starts from where the logo is now
 var logoCorner=false;  // var: draw() reads it, and may run before this line
-function logoPlace(ms){if(!logoAt)logoAt=logoBox();const[l,t,r,b]=logoAt;
-  const now=getComputedStyle(logoIn).transform;logoIn.getAnimations().forEach(a=>a.cancel());
-  const v=logoIn.getBoundingClientRect(),lw=(r-l)*v.width,lh=(b-t)*v.height,
-    sc=Math.min(Math.min(352,innerWidth*.48)/lw,innerHeight*.16/lh),top=innerHeight*.045+8,
-    ox=v.left+v.width/2,oy=v.top+v.height/2,cx=v.left+(l+r)/2*v.width,cy=v.top+(t+b)/2*v.height,
-    tx=innerWidth/2-(ox+(cx-ox)*sc),ty=top+lh*sc/2-(oy+(cy-oy)*sc);
-  logoIn.animate([{transform:now==="none"?"none":now},{transform:`translate(${tx}px,${ty}px) scale(${sc})`}],{duration:ms,easing:"cubic-bezier(.37,0,.63,1)",fill:"forwards"})}  // the soft sine ease the faces melt on
-// the logo keeps its last frame, the smiling O. Ended: it just moves up. A click while it plays: the frame showing then
-// (copied onto the canvas on top) fades into the last frame as it moves. logoBack (the logo's own curve run backwards
-// to an earlier frame, frame by frame) only runs if LOGO_O is set to a frame before the end (e.g. 10.2: the round O)
-function logoBack(ms,done){const t0=performance.now(),from=logoV.currentTime;
-  const step=()=>{const k=cl((performance.now()-t0)/ms,0,1),t=from+(LOGO_O-from)*(.5-.5*Math.cos(Math.PI*k));
-    if(k>=1&&Math.abs(logoV.currentTime-LOGO_O)<.01)return done();
-    logoV.addEventListener("seeked",()=>requestAnimationFrame(step),{once:true});logoV.currentTime=k>=1?LOGO_O:t};
-  step()}
+// scale and move the video so MOUTH is w px wide with its left edge at x and its lowest edge at y, from where it is now
+function logoFly(x,y,w,ms){const[l,,r,b]=LOGO_BOX,now=getComputedStyle(logoIn).transform;logoIn.getAnimations().forEach(a=>a.cancel());
+  const v=logoIn.getBoundingClientRect(),sc=w/((r-l)*v.width);
+  logoIn.animate([{transform:now},{transform:`translate(${x-v.left-v.width*(.5+(l-.5)*sc)}px,${y-v.top-v.height*(.5+(b-.5)*sc)}px) scale(${sc})`}],
+    {duration:ms,easing:"cubic-bezier(.37,0,.63,1)",fill:"forwards"})}  // the soft sine ease the faces melt on
+// the title's place: at most 352 px (48% of the width, 16% of the height), centred at the top
+function logoPlace(ms){const[l,t,r,b]=LOGO_BOX,lw=(r-l)*logoIn.offsetWidth,lh=(b-t)*logoIn.offsetHeight,
+    sc=Math.min(Math.min(352,innerWidth*.48)/lw,innerHeight*.16/lh);
+  logoFly((innerWidth-lw*sc)/2,innerHeight*.045+8+lh*sc,lw*sc,ms)}
 function logoDone(fast){
-  if(!logoOn)return;logoOn=false;
-  if(!logo.getAnimations().length)logo.animate([{opacity:0},{opacity:1}],{duration:reduce?0:500,easing:EASE,fill:"forwards"});  // pressed before it faded in
-  logoV.pause();const move=reduce?0:fast?2000:2800;  // slow and soft (asked for)
-  if(!reduce&&isFinite(logoV.duration)&&logoV.currentTime>Math.min(LOGO_O,logoV.duration-.04)+.05){
-    logoAt=logoBox();logoPlace(move);setTimeout(reveal,fast?600:1200);logoBack(Math.min(move,2200),()=>{logoAt=logoBox()});return}
-  logoC.width=960;logoC.height=540;logoC.getContext("2d").drawImage(logoV,0,0,960,540);logoC.style.opacity=1;
-  logoV.addEventListener("seeked",()=>{logoAt=logoBox();logoPlace(move);
-    logoC.animate([{opacity:1},{opacity:0}],{duration:reduce?0:1600,easing:"cubic-bezier(.37,0,.63,1)",fill:"forwards"});
-    setTimeout(reveal,reduce?0:fast?600:1200)},{once:true});
-  logoV.currentTime=Math.min(LOGO_O,(logoV.duration||LOGO_O+1)-.05)}
+  if(!logoOn)return;
+  if(logoV.readyState<2){logoV.addEventListener("loadeddata",()=>logoDone(fast),{once:true});return}
+  logoOn=false;logoAt=LOGO_BOX;
+  if(reduce){logoV.currentTime=99;logoPlace(0);reveal();return}
+  if(!fast){logoPlace(2800);revealIn(1200);return}  // slow and soft (asked for)
+  logo.animate([{opacity:getComputedStyle(logo).opacity},{opacity:1}],{duration:500,easing:EASE,fill:"forwards"});  // pressed before it faded in
+  logoToCorner(2800);revealIn(1500)}
 // the corner logo: once the mouth starts talking the logo becomes a small picture in the top-left corner, one per face
-// (logo/<face>.png: the After Effects emotion comps' own end frames, "HINGE MOUTH 최종 기쁨" etc., ground cut out and
-// HINGE drawn 1.35x bigger so it still reads that small). The picture of the face showing is on; a face change
-// crossfades to the next one (logoFace). LOGO_MW: the MOUTH line's share of the picture's width (the rest is padding)
-const LOGO_MW=.987,logoT=document.createElement("div");logoT.className="logo-t";logoT.setAttribute("aria-hidden","true");
-for(const k of Object.keys(E)){const i=new Image();i.src="logo/"+k+".png";i.alt="";i.dataset.e=k;logoT.append(i)}
-function logoFace(e){for(const i of logoT.children)i.classList.toggle("on",i.dataset.e===e)}
-// the picture first fades in over the video logo where it is (mouth line matched in width and baseline, so only HINGE
-// grows), then glides into the top-left corner: at most 150 px wide (22% of the width)
-function logoToCorner(ms){const v=logoIn.getBoundingClientRect(),[l,t,r,b]=logoAt,
-    f={x:v.left+l*v.width,b:v.top+b*v.height,w:(r-l)*v.width},fade=reduce?0:500;
-  logoFace(emo);logoCorner=true;intro.append(logoT);
-  const e=logoT.getBoundingClientRect(),sc=f.w/(e.width*LOGO_MW),
-    from=`translate(${f.x-f.w*(1/LOGO_MW-1)/2-e.left}px,${f.b-e.height*sc*(1-.04)-e.top}px) scale(${sc})`;
-  logoT.animate([{transform:from,opacity:0},{transform:from,opacity:1,offset:fade/(fade+ms)},{transform:"none",opacity:1}],
-    {duration:fade+ms,easing:"cubic-bezier(.37,0,.63,1)"});
-  logo.animate([{opacity:1},{opacity:0}],{duration:fade,fill:"forwards"}).finished.then(()=>logo.remove())}
-addEventListener("resize",()=>{if(!logoOn&&logoAt&&logo.isConnected)logoPlace(0)});
+// (logo/<face>.png: the After Effects emotion comps' own end frames, "HINGE MOUTH 최종 기쁨" etc., ground cut out, HINGE
+// drawn 1.35x bigger so it still reads that small, the O from lettering/make_open_o.py). The picture of the face
+// showing is on; a face change crossfades to the next one (logoFace)
+const logoT=document.createElement("div");logoT.className="logo-t";logoT.setAttribute("aria-hidden","true");
+for(const c of ["logo-h","logo-m"]){const d=document.createElement("div");d.className=c;logoT.append(d);
+  for(const k of Object.keys(E)){const i=new Image();i.src="logo/"+k+".png";i.alt="";i.dataset.e=k;d.append(i)}}
+function logoFace(e){for(const i of logoT.querySelectorAll("img"))i.classList.toggle("on",i.dataset.e===e)}
+// video and picture make the same flight, MOUTH on MOUTH (x 3-477, lowest edge 187 in the 480x190 picture), the picture
+// unseen until the video has settled into the same letters (logoSwap). Cut short, the video plays on, faster, as it
+// flies: fading one frame into another showed two sets of letters on top of each other
+function logoToCorner(ms){logoCorner=true;logoFace(emo);logoT.style.opacity=0;intro.append(logoT);
+  const[l,,r,b]=LOGO_BOX,v=logoIn.getBoundingClientRect(),e=logoT.getBoundingClientRect(),sc=(r-l)*v.width/(e.width*474/480);
+  logoFly(e.left+e.width*3/480,e.top+e.height*187/190,e.width*474/480,ms);
+  logoT.animate([{transform:`translate(${v.left+l*v.width-e.width*sc*3/480-e.left}px,${v.top+b*v.height-e.height*sc*187/190-e.top}px) scale(${sc})`},{transform:"none"}],
+    {duration:ms,easing:"cubic-bezier(.37,0,.63,1)"});
+  const t0=performance.now(),last=LOGO_STILL[1][1],t=logoV.currentTime,next=LOGO_STILL.find(s=>t<s[1]);
+  if(t<LOGO_SET){logoV.playbackRate=Math.max(LOGO_RATE,(next?Math.max(0,next[0]-t)+LOGO_SET-last:LOGO_SET-t)/(ms*.75/1000));
+    logoV.play().catch(()=>{logoV.currentTime=99})}
+  (function wait(){const t=logoV.currentTime;
+    if(t>=LOGO_SET&&[...logoT.querySelectorAll(".on")].every(i=>i.naturalWidth))return logoSwap(ms-(performance.now()-t0));  // no picture (yet): the video stays
+    if(!logoV.seeking&&LOGO_STILL.some(s=>t>=s[0]&&t<s[1]-.03))logoV.currentTime=last;  // same picture: skip to the last one
+    requestAnimationFrame(wait)})()}
+// the picture fades in over the same letters of the video, then its HINGE grows from the video's size to its own
+function logoSwap(left){logoV.pause();logoT.style.opacity=1;
+  logoT.querySelector(".logo-h").animate([{transform:"translateX(.74%) scale(.742)"},{transform:"none"}],
+    {duration:reduce?0:Math.max(700,left-200),delay:reduce?0:200,easing:"cubic-bezier(.37,0,.63,1)",fill:"backwards"});
+  logoT.animate([{opacity:0},{opacity:1}],{duration:reduce?0:200}).finished.then(()=>logo.remove())}
+addEventListener("resize",()=>{if(!logoOn&&logoAt&&!logoCorner)logoPlace(0)});
 pkT0=Infinity;document.documentElement.classList.add("logo-on","has-logo");logoOn=true;
 fetch("logo.mp4").then(r=>{if(!r.ok)throw 0;return r.blob()}).then(bl=>{
   logoV.src=URL.createObjectURL(bl);
